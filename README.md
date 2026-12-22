@@ -27,7 +27,7 @@ Production-structured React + TypeScript + Vite frontend for **GroundCheck AI**,
    cp .env.example .env
    ```
 
-   Ensure `VITE_API_BASE_URL` points to your FastAPI server (default: `http://localhost:8000/api/v1`).
+   Ensure `BASE_URL` points to your FastAPI server (default: `http://localhost:8000/api/v1`).
 
 3. Start the development server:
 
