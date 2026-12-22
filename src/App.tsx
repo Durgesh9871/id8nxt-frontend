@@ -6,7 +6,6 @@ import { WorkspaceProvider } from '@/providers/WorkspaceProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { VerifyAnswerPage } from '@/pages/VerifyAnswerPage';
-import { GroundedChatPage } from '@/pages/GroundedChatPage';
 import { DocumentsPage } from '@/pages/DocumentsPage';
 import { ReviewHistoryPage } from '@/pages/ReviewHistoryPage';
 import { EvaluationPage } from '@/pages/EvaluationPage';
@@ -21,7 +20,6 @@ export function App() {
               <Route element={<AppShell />}>
                 <Route path="/" element={<OverviewPage />} />
                 <Route path="/verify" element={<VerifyAnswerPage />} />
-                <Route path="/chat" element={<GroundedChatPage />} />
                 <Route path="/documents" element={<DocumentsPage />} />
                 <Route path="/history" element={<ReviewHistoryPage />} />
                 <Route path="/evaluation" element={<EvaluationPage />} />

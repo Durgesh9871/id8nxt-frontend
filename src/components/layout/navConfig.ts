@@ -1,7 +1,6 @@
 import {
   LayoutGrid,
   Sparkles,
-  MessageSquareText,
   FileText,
   History,
   BarChart3,
@@ -30,12 +29,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
     path: '/verify',
     icon: Sparkles,
     showInBottomNav: true,
-  },
-  {
-    label: 'Grounded Chat',
-    mobileLabel: 'Chat',
-    path: '/chat',
-    icon: MessageSquareText,
   },
   {
     label: 'Documents',

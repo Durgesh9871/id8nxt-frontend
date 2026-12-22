@@ -4,7 +4,7 @@ import { cn } from '@/utils/cn';
 
 const PIPELINE_STEPS = [
   { key: 'claims', label: 'Extracting claims', shortLabel: 'Claims' },
-  { key: 'retrieval', label: 'Retrieving evidence', shortLabel: 'Retrieval' },
+  { key: 'retrieval', label: 'Running hybrid retrieval', shortLabel: 'Hybrid Retrieval' },
   { key: 'rerank', label: 'Reranking evidence', shortLabel: 'Rerank' },
   { key: 'verify', label: 'Verifying claims', shortLabel: 'Verdict' },
 ] as const;
