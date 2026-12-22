@@ -19,21 +19,46 @@ export const documentStatusSchema = z.enum([
 
 export const documentFileTypeSchema = z.enum(['pdf', 'txt']);
 
-export const documentItemSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  filename: z.string(),
-  source: documentSourceSchema.default('uploaded'),
-  file_type: documentFileTypeSchema.default('pdf'),
-  status: documentStatusSchema.default('ready'),
-  progress: z.number().nullable().optional(),
-  chunk_count: z.number().nullable().optional(),
-  page_count: z.number().nullable().optional(),
-  file_size_bytes: z.number().nullable().optional(),
-  error_message: z.string().nullable().optional(),
-  is_default: z.boolean().optional(),
-  created_at: z.string().optional(),
-  updated_at: z.string().optional(),
+export const backendDocumentSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  original_filename: z.string(),
+  mime_type: z.string(),
+  file_size_bytes: z.number(),
+  source_type: z.string(),
+  visibility: z.enum(['SYSTEM', 'PRIVATE']),
+  processing_status: z.enum([
+    'PENDING',
+    'PARSING',
+    'CHUNKING',
+    'EMBEDDING',
+    'INDEXING',
+    'INDEXED',
+    'FAILED',
+  ]),
+  processing_error: z.string().nullable(),
+  page_count: z.number().nullable(),
+  chunk_count: z.number(),
+  is_default: z.boolean(),
+  can_delete: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const backendDocumentListSchema = z.object({
+  items: z.array(backendDocumentSchema),
+  total: z.number(),
+});
+
+export const backendDocumentUploadSchema = z.object({
+  document: backendDocumentSchema,
+  is_duplicate: z.boolean(),
+  duplicate_reason: z.enum(['FILE_CHECKSUM', 'TEXT_CHECKSUM']).nullable(),
+});
+
+export const backendDocumentRetrySchema = z.object({
+  document_id: z.string().uuid(),
+  processing_status: z.string(),
 });
 
 export function validateUploadFile(file: File): string | null {
@@ -54,7 +79,7 @@ export function validateUploadFile(file: File): string | null {
     return 'The selected file is empty.';
   }
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    return 'File exceeds the maximum allowed size of 50 MB.';
+    return 'File exceeds the maximum allowed size of 10 MB.';
   }
   return null;
 }

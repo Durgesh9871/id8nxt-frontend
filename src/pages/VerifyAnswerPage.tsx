@@ -41,8 +41,12 @@ const EXAMPLE_ANSWER =
 export function VerifyAnswerPage() {
   const { data: docData, isLoading: docsLoading, error: docsError } = useDocuments();
   const documents = docData?.items ?? [];
-  const { selectedDocumentId, setSelectedDocument, setSelectedDocumentId } =
-    useWorkspace();
+  const {
+    selectedDocumentId,
+    selectedDocument,
+    setSelectedDocument,
+    setSelectedDocumentId,
+  } = useWorkspace();
 
   const verifyMutation = useVerifyAnswer();
   const [result, setResult] = useState<VerificationResponse | null>(null);
@@ -83,6 +87,23 @@ export function VerifyAnswerPage() {
       }
     }
   }, [documents, watchedDocId, form, setSelectedDocument]);
+
+  useEffect(() => {
+    if (!selectedDocumentId) return;
+    const latest = documents.find((document) => document.id === selectedDocumentId);
+    if (
+      latest &&
+      (!selectedDocument ||
+        latest.updated_at !== selectedDocument.updated_at ||
+        latest.status !== selectedDocument.status)
+    ) {
+      setSelectedDocument(latest);
+    }
+  }, [documents, selectedDocument, selectedDocumentId, setSelectedDocument]);
+
+  const selectedDocumentIsReady =
+    !watchedDocId ||
+    documents.find((document) => document.id === watchedDocId)?.status === 'ready';
 
   const executeVerification = (values: VerifyAnswerFormValues) => {
     setLastSubmittedPayload(values);
@@ -244,7 +265,7 @@ export function VerifyAnswerPage() {
                 <Button
                   type="submit"
                   size="lg"
-                  disabled={verifyMutation.isPending}
+                  disabled={verifyMutation.isPending || !selectedDocumentIsReady}
                   className="gap-2 sm:min-w-[168px]"
                 >
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />

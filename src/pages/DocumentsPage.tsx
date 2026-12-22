@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   UploadCloud,
   FileText,
@@ -19,7 +19,6 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/common/EmptyState';
-import { EndpointPendingBanner } from '@/components/common/EndpointPendingBanner';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { ProcessingDetailsCard } from '@/components/documents/ProcessingDetailsCard';
 import {
@@ -86,9 +85,12 @@ export function DocumentsPage() {
 
   const documents = data?.items ?? [];
   const isEndpointMissing = error instanceof ApiError && error.isEndpointMissing;
-  const uploadEndpointMissing =
-    uploadMutation.error instanceof ApiError &&
-    uploadMutation.error.isEndpointMissing;
+
+  useEffect(() => {
+    if (!inspectedDoc) return;
+    const latest = documents.find((document) => document.id === inspectedDoc.id);
+    if (latest && latest !== inspectedDoc) setInspectedDoc(latest);
+  }, [documents, inspectedDoc]);
 
   const filteredDocuments = documents.filter((doc) => {
     const q = searchQuery.trim().toLowerCase();
@@ -112,8 +114,16 @@ export function DocumentsPage() {
     }
 
     uploadMutation.mutate(file, {
-      onSuccess: (created) => {
-        toast.success(`Uploaded "${created.title}"`);
+      onSuccess: (result) => {
+        const created = result.document;
+        if (result.is_duplicate) {
+          setDuplicateWarning(
+            `"${file.name}" matches the existing document "${created.title}" (${result.duplicate_reason === 'TEXT_CHECKSUM' ? 'same extracted text' : 'same file'}).`,
+          );
+          toast.info('Duplicate detected; existing document selected.');
+        } else {
+          toast.success(`Uploaded "${created.title}". Indexing started.`);
+        }
         setInspectedDoc(created);
       },
       onError: (mutationError) => {
@@ -159,6 +169,7 @@ export function DocumentsPage() {
       onSuccess: () => {
         toast.success(`Deleted "${doc.title}"`);
         if (inspectedDoc?.id === doc.id) setInspectedDoc(null);
+        if (selectedDocumentId === doc.id) setSelectedDocument(null);
       },
       onError: (err) =>
         toast.error(
@@ -205,13 +216,6 @@ export function DocumentsPage() {
         )}
       </div>
 
-      {(isEndpointMissing || uploadEndpointMissing) && (
-        <EndpointPendingBanner
-          endpoint="GET / POST / DELETE /documents"
-          description="The document management backend endpoints are still being completed. No fake uploads or placeholder document records are generated."
-        />
-      )}
-
       {!isEndpointMissing && error && (
         <ErrorAlert
           title="Could not load documents"
@@ -251,7 +255,7 @@ export function DocumentsPage() {
                   Drag and drop PDF or TXT files here
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Supported formats: PDF, TXT • Max file size: 50 MB per file
+                  Supported formats: PDF, TXT • Max file size: 10 MB per file
                 </p>
 
                 <input
@@ -441,7 +445,7 @@ export function DocumentsPage() {
                                     Retry
                                   </Button>
                                 )}
-                                {doc.source !== 'system' && !doc.is_default && (
+                                {doc.can_delete && (
                                   <Button
                                     type="button"
                                     variant="ghost"

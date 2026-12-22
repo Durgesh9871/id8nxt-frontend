@@ -12,7 +12,16 @@ export function useDocuments() {
   return useQuery({
     queryKey: DOCUMENTS_QUERY_KEY,
     queryFn: listDocuments,
-    staleTime: 20_000,
+    staleTime: 5_000,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((document) =>
+        ['uploading', 'parsing', 'chunking', 'embedding', 'indexing'].includes(
+          document.status,
+        ),
+      )
+        ? 2_000
+        : false,
+    refetchIntervalInBackground: false,
   });
 }
 

@@ -4,7 +4,7 @@ export const API_BASE_URL = (
 
 export const MAX_ANSWER_LENGTH = 8000;
 export const RECOMMENDED_ANSWER_LENGTH = 4000;
-export const MAX_UPLOAD_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // Must match FastAPI.
 export const ALLOWED_UPLOAD_EXTENSIONS = ['.pdf', '.txt'] as const;
 export const ALLOWED_UPLOAD_MIME_TYPES = [
   'application/pdf',

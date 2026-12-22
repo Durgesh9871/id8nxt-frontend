@@ -59,7 +59,11 @@ GroundCheck AI uses **HttpOnly guest-session cookies** managed by FastAPI. There
 | Current guest session | `GET /guest-sessions/current` | Connected |
 | Create guest session | `POST /guest-sessions` | Connected |
 | Verify answer | `POST /verifications` | Connected |
-| List / upload / delete / retry documents | `GET / POST / DELETE /documents` | Typed adapter ready (shows pending notice on 404) |
+| List documents | `GET /documents` | Connected |
+| Upload document | `POST /documents` | Connected |
+| Get document | `GET /documents/{document_id}` | Connected |
+| Retry document processing | `POST /documents/{document_id}/retry` | Connected |
+| Delete document | `DELETE /documents/{document_id}` | Connected |
 | Review history | `GET /verifications` | Typed adapter ready (shows pending notice on 404) |
 | Grounded chat | `POST /chat` | Typed adapter ready (marked pending) |
 | Evaluation | UI scaffold | All metrics labeled “Not evaluated yet” |

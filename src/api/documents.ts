@@ -1,60 +1,129 @@
 import { apiRequest } from './client';
-import { documentItemSchema } from '@/schemas/document';
-import type { DocumentItem, DocumentListResponse } from '@/types/document';
+import {
+  backendDocumentListSchema,
+  backendDocumentRetrySchema,
+  backendDocumentSchema,
+  backendDocumentUploadSchema,
+} from '@/schemas/document';
+import { ApiError } from '@/types/api';
+import type {
+  DocumentItem,
+  DocumentListResponse,
+  DocumentProcessingStatus,
+  DocumentRetryResult,
+  DocumentUploadResult,
+} from '@/types/document';
 import { z } from 'zod';
 
-const documentListSchema = z.union([
-  z.array(documentItemSchema),
-  z.object({
-    items: z.array(documentItemSchema),
-    total: z.number().optional(),
-  }),
-]);
+type BackendDocument = z.infer<typeof backendDocumentSchema>;
+
+const STATUS_MAP: Record<BackendDocument['processing_status'], DocumentProcessingStatus> = {
+  PENDING: 'uploading',
+  PARSING: 'parsing',
+  CHUNKING: 'chunking',
+  EMBEDDING: 'embedding',
+  INDEXING: 'indexing',
+  INDEXED: 'ready',
+  FAILED: 'failed',
+};
+
+function toDocumentItem(document: BackendDocument): DocumentItem {
+  const filename = document.original_filename.toLowerCase();
+  const isPdf = document.mime_type === 'application/pdf' || filename.endsWith('.pdf');
+  return {
+    id: document.id,
+    title: document.name,
+    filename: document.original_filename,
+    source: document.visibility === 'SYSTEM' ? 'system' : 'uploaded',
+    file_type: isPdf ? 'pdf' : 'txt',
+    status: STATUS_MAP[document.processing_status],
+    progress: null,
+    chunk_count: document.chunk_count,
+    page_count: document.page_count,
+    file_size_bytes: document.file_size_bytes,
+    error_message: document.processing_error,
+    is_default: document.is_default,
+    can_delete: document.can_delete,
+    created_at: document.created_at,
+    updated_at: document.updated_at,
+  };
+}
+
+function parseFailure(message: string, detail: unknown): never {
+  throw new ApiError({ message, status: 200, code: 'PARSE_ERROR', detail });
+}
 
 export async function listDocuments(): Promise<DocumentListResponse> {
   const raw = await apiRequest<unknown>('/documents', {
     method: 'GET',
     retryOnUnauthorized: true,
   });
-
-  const parsed = documentListSchema.safeParse(raw);
+  const parsed = backendDocumentListSchema.safeParse(raw);
   if (!parsed.success) {
-    return { items: [], total: 0 };
+    return parseFailure(
+      'Received an unexpected document-list response from the backend.',
+      parsed.error.flatten(),
+    );
   }
-
-  if (Array.isArray(parsed.data)) {
-    return { items: parsed.data as DocumentItem[], total: parsed.data.length };
-  }
-
   return {
-    items: parsed.data.items as DocumentItem[],
-    total: parsed.data.total ?? parsed.data.items.length,
+    items: parsed.data.items.map(toDocumentItem),
+    total: parsed.data.total,
   };
 }
 
-export async function uploadDocument(file: File): Promise<DocumentItem> {
+export async function getDocument(documentId: string): Promise<DocumentItem> {
+  const raw = await apiRequest<unknown>(`/documents/${documentId}`, {
+    method: 'GET',
+    retryOnUnauthorized: true,
+  });
+  const parsed = backendDocumentSchema.safeParse(raw);
+  if (!parsed.success) {
+    return parseFailure(
+      'Received an unexpected document response from the backend.',
+      parsed.error.flatten(),
+    );
+  }
+  return toDocumentItem(parsed.data);
+}
+
+export async function uploadDocument(file: File): Promise<DocumentUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
-
   const raw = await apiRequest<unknown>('/documents', {
     method: 'POST',
     body: formData,
     retryOnUnauthorized: false,
     timeoutMs: 120_000,
   });
-
-  return documentItemSchema.parse(raw) as DocumentItem;
+  const parsed = backendDocumentUploadSchema.safeParse(raw);
+  if (!parsed.success) {
+    return parseFailure(
+      'Received an unexpected document-upload response from the backend.',
+      parsed.error.flatten(),
+    );
+  }
+  return {
+    document: toDocumentItem(parsed.data.document),
+    is_duplicate: parsed.data.is_duplicate,
+    duplicate_reason: parsed.data.duplicate_reason,
+  };
 }
 
 export async function retryDocumentProcessing(
   documentId: string,
-): Promise<DocumentItem> {
+): Promise<DocumentRetryResult> {
   const raw = await apiRequest<unknown>(`/documents/${documentId}/retry`, {
     method: 'POST',
     retryOnUnauthorized: false,
   });
-
-  return documentItemSchema.parse(raw) as DocumentItem;
+  const parsed = backendDocumentRetrySchema.safeParse(raw);
+  if (!parsed.success) {
+    return parseFailure(
+      'Received an unexpected document-retry response from the backend.',
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
 }
 
 export async function deleteDocument(documentId: string): Promise<void> {

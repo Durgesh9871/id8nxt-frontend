@@ -53,6 +53,10 @@ function mapStatusToCode(status: number): ApiErrorCode {
       return 'NOT_FOUND';
     case 409:
       return 'CONFLICT';
+    case 413:
+      return 'PAYLOAD_TOO_LARGE';
+    case 415:
+      return 'UNSUPPORTED_MEDIA';
     case 422:
       return 'VALIDATION_ERROR';
     case 429:
@@ -86,6 +90,10 @@ function extractErrorMessage(
       return 'The requested resource or endpoint was not found.';
     case 409:
       return 'The selected document is not indexed yet or conflicts with an existing resource.';
+    case 413:
+      return 'The selected document exceeds the 10 MB upload limit.';
+    case 415:
+      return 'Only PDF and UTF-8 TXT documents are supported.';
     case 422:
       return 'The submitted input is invalid or exceeds the allowed length.';
     case 429:
