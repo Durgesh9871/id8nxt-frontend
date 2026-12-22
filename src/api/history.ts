@@ -1,9 +1,19 @@
 import { apiRequest } from './client';
-import type { HistoryListResponse, HistoryQueryParams } from '@/types/history';
-import type { VerificationResponse } from '@/types/verification';
+import {
+  historyListResponseSchema,
+  verificationDetailSchema,
+  verificationStatsSchema,
+} from '@/schemas/history';
+import { ApiError } from '@/types/api';
+import type {
+  HistoryListResponse,
+  HistoryQueryParams,
+  VerificationDetail,
+  VerificationStats,
+} from '@/types/history';
 
 export async function listVerificationHistory(
-  params: HistoryQueryParams = {},
+  params: HistoryQueryParams,
 ): Promise<HistoryListResponse> {
   const query = new URLSearchParams();
   if (params.search) query.set('search', params.search);
@@ -11,23 +21,66 @@ export async function listVerificationHistory(
   if (params.verdict) query.set('verdict', params.verdict);
   if (params.date_from) query.set('date_from', params.date_from);
   if (params.date_to) query.set('date_to', params.date_to);
-  if (params.page) query.set('page', String(params.page));
-  if (params.page_size) query.set('page_size', String(params.page_size));
+  query.set('page', String(params.page));
+  query.set('page_size', String(params.page_size));
 
-  const qs = query.toString();
-  const path = qs ? `/verifications?${qs}` : '/verifications';
-
-  return apiRequest<HistoryListResponse>(path, {
+  const raw = await apiRequest<unknown>(`/verifications?${query.toString()}`, {
     method: 'GET',
     retryOnUnauthorized: true,
   });
+
+  const parsed = historyListResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError({
+      message: 'Received an unexpected verification history format from the backend.',
+      status: 200,
+      code: 'PARSE_ERROR',
+      detail: parsed.error.flatten(),
+    });
+  }
+
+  return parsed.data as HistoryListResponse;
 }
 
 export async function getVerificationById(
   verificationId: string,
-): Promise<VerificationResponse> {
-  return apiRequest<VerificationResponse>(`/verifications/${verificationId}`, {
+): Promise<VerificationDetail> {
+  const raw = await apiRequest<unknown>(
+    `/verifications/${encodeURIComponent(verificationId)}`,
+    {
+      method: 'GET',
+      retryOnUnauthorized: true,
+    },
+  );
+
+  const parsed = verificationDetailSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError({
+      message: 'Received an unexpected verification detail format from the backend.',
+      status: 200,
+      code: 'PARSE_ERROR',
+      detail: parsed.error.flatten(),
+    });
+  }
+
+  return parsed.data as VerificationDetail;
+}
+
+export async function getVerificationStats(): Promise<VerificationStats> {
+  const raw = await apiRequest<unknown>('/verifications/stats', {
     method: 'GET',
     retryOnUnauthorized: true,
   });
+
+  const parsed = verificationStatsSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError({
+      message: 'Received an unexpected verification statistics format from the backend.',
+      status: 200,
+      code: 'PARSE_ERROR',
+      detail: parsed.error.flatten(),
+    });
+  }
+
+  return parsed.data as VerificationStats;
 }

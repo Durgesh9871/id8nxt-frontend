@@ -64,8 +64,9 @@ GroundCheck AI uses **HttpOnly guest-session cookies** managed by FastAPI. There
 | Get document | `GET /documents/{document_id}` | Connected |
 | Retry document processing | `POST /documents/{document_id}/retry` | Connected |
 | Delete document | `DELETE /documents/{document_id}` | Connected |
-| Review history | `GET /verifications` | Typed adapter ready (shows pending notice on 404) |
-| Grounded chat | `POST /chat` | Typed adapter ready (marked pending) |
+| Review history | `GET /verifications` | Connected |
+| Verification detail | `GET /verifications/{verification_id}` | Connected |
+| Overview statistics | `GET /verifications/stats` | Connected |
 | Evaluation | UI scaffold | All metrics labeled “Not evaluated yet” |
 
 ## Project Structure
@@ -82,7 +83,7 @@ src/
     ui/         # Accessible UI primitives (Button, Card, Input, Dialog, etc.)
     verification/ # DocumentSelector, Pipeline, Summary, HighlightedAnswer, ClaimCard, EvidenceCard
   hooks/        # TanStack Query hooks
-  pages/        # Overview, Verify Answer, Grounded Chat, Documents, History, Evaluation
+  pages/        # Overview, Verify Answer, Documents, History, Evaluation
   providers/    # QueryProvider, GuestSessionProvider, WorkspaceProvider
   schemas/      # Zod validation schemas
   types/        # Shared TypeScript types

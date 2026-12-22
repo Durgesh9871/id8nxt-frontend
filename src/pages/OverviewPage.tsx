@@ -21,19 +21,34 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { OverallVerdictBadge } from '@/components/common/VerdictBadge';
 import { EmptyState } from '@/components/common/EmptyState';
-import { EndpointPendingBanner } from '@/components/common/EndpointPendingBanner';
+import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useVerificationHistory } from '@/hooks/useHistory';
+import {
+  useVerificationHistory,
+  useVerificationStats,
+} from '@/hooks/useHistory';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useWorkspace } from '@/providers/WorkspaceProvider';
 import { ApiError } from '@/types/api';
 import { formatDateTime, formatScore } from '@/utils/format';
 
+function formatSupportedPercentage(value: number): string {
+  const rounded = Number.isInteger(value) ? value : Number(value.toFixed(1));
+  return `${rounded}%`;
+}
+
 export function OverviewPage() {
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    error: statsError,
+    refetch: refetchStats,
+  } = useVerificationStats();
   const {
     data: historyData,
     isLoading: historyLoading,
     error: historyError,
+    refetch: refetchHistory,
   } = useVerificationHistory({ page: 1, page_size: 10 });
   const { data: docsData, isLoading: docsLoading, error: docsError } =
     useDocuments();
@@ -41,32 +56,33 @@ export function OverviewPage() {
 
   const historyItems = historyData?.items ?? [];
   const documents = docsData?.items ?? [];
-  const historyPending =
-    historyError instanceof ApiError && historyError.isEndpointMissing;
-  const docsPending =
-    docsError instanceof ApiError && docsError.isEndpointMissing;
+  const totalRuns = stats?.total_runs ?? 0;
 
-  const totalRuns = historyData?.total ?? historyItems.length;
-  const supportedCount = historyItems.filter(
-    (item) => item.overall_verdict === 'SUPPORTED',
-  ).length;
-  const partialCount = historyItems.filter(
-    (item) => item.overall_verdict === 'PARTIALLY_SUPPORTED',
-  ).length;
-  const needsReviewCount = historyItems.filter(
-    (item) => item.overall_verdict === 'NEEDS_REVIEW',
-  ).length;
-
-  const supportedPct =
-    historyItems.length > 0
-      ? Math.round((supportedCount / historyItems.length) * 100)
-      : null;
-
-  const chartData = [
-    { name: 'Supported', value: supportedCount, color: '#16A34A' },
-    { name: 'Partially Supported', value: partialCount, color: '#EAB308' },
-    { name: 'Needs Review', value: needsReviewCount, color: '#DC2626' },
-  ].filter((d) => d.value > 0);
+  const distribution = stats?.verdict_distribution;
+  const chartData = distribution
+    ? [
+        {
+          name: 'Supported',
+          value: distribution.SUPPORTED,
+          color: '#16A34A',
+        },
+        {
+          name: 'Partially Supported',
+          value: distribution.PARTIALLY_SUPPORTED,
+          color: '#EAB308',
+        },
+        {
+          name: 'Needs Review',
+          value: distribution.NEEDS_REVIEW,
+          color: '#DC2626',
+        },
+        {
+          name: 'No Claims',
+          value: distribution.NO_CLAIMS,
+          color: '#64748B',
+        },
+      ].filter((d) => d.value > 0)
+    : [];
 
   const defaultDoc =
     selectedDocument ??
@@ -85,10 +101,16 @@ export function OverviewPage() {
         </p>
       </div>
 
-      {historyPending && (
-        <EndpointPendingBanner
-          endpoint="GET /verifications"
-          description="Verification history metrics will populate automatically once the history list endpoint is available on the FastAPI backend. No sample numbers are fabricated."
+      {statsError && (
+        <ErrorAlert
+          title="Could not load verification statistics"
+          message={
+            statsError instanceof ApiError
+              ? statsError.message
+              : 'Failed to retrieve overview statistics.'
+          }
+          statusCode={statsError instanceof ApiError ? statsError.status : null}
+          onRetry={() => void refetchStats()}
         />
       )}
 
@@ -106,11 +128,11 @@ export function OverviewPage() {
               <p className="text-xs font-medium text-muted-foreground">
                 Verification Runs
               </p>
-              {historyLoading ? (
+              {statsLoading ? (
                 <Skeleton className="mt-1.5 h-7 w-14" />
               ) : (
                 <p className="mt-0.5 text-2xl font-bold tabular-nums text-foreground">
-                  {historyError ? '—' : totalRuns}
+                  {statsError || !stats ? '—' : stats.total_runs}
                 </p>
               )}
             </div>
@@ -126,11 +148,17 @@ export function OverviewPage() {
               <p className="text-xs font-medium text-muted-foreground">
                 Supported Claims
               </p>
-              {historyLoading ? (
+              {statsLoading ? (
                 <Skeleton className="mt-1.5 h-7 w-14" />
               ) : (
                 <p className="mt-0.5 text-2xl font-bold tabular-nums text-foreground">
-                  {supportedPct !== null ? `${supportedPct}%` : '—'}
+                  {statsError || !stats
+                    ? '—'
+                    : stats.total_claims === 0
+                      ? '—'
+                      : formatSupportedPercentage(
+                          stats.supported_claim_percentage,
+                        )}
                 </p>
               )}
             </div>
@@ -146,11 +174,11 @@ export function OverviewPage() {
               <p className="text-xs font-medium text-muted-foreground">
                 Needs Review
               </p>
-              {historyLoading ? (
+              {statsLoading ? (
                 <Skeleton className="mt-1.5 h-7 w-14" />
               ) : (
                 <p className="mt-0.5 text-2xl font-bold tabular-nums text-foreground">
-                  {historyError ? '—' : needsReviewCount}
+                  {statsError || !stats ? '—' : stats.needs_review_runs}
                 </p>
               )}
             </div>
@@ -185,14 +213,35 @@ export function OverviewPage() {
             <CardTitle>Verdict Distribution</CardTitle>
           </CardHeader>
           <CardContent>
-            {historyLoading ? (
+            {statsLoading ? (
               <div className="flex h-56 items-center justify-center">
                 <Skeleton className="h-44 w-44 rounded-full" />
               </div>
-            ) : chartData.length === 0 ? (
+            ) : statsError ? (
+              <EmptyState
+                compact
+                icon={AlertTriangle}
+                title="Statistics unavailable"
+                description="Unable to render verdict distribution because the statistics request failed."
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refetchStats()}
+                  >
+                    Retry
+                  </Button>
+                }
+              />
+            ) : chartData.length === 0 || totalRuns === 0 ? (
               <div className="flex flex-col items-center gap-5 py-4 sm:flex-row sm:justify-around">
                 <div className="relative flex h-44 w-44 items-center justify-center">
-                  <svg className="h-full w-full" viewBox="0 0 120 120" aria-hidden="true">
+                  <svg
+                    className="h-full w-full"
+                    viewBox="0 0 120 120"
+                    aria-hidden="true"
+                  >
                     <circle
                       cx="60"
                       cy="60"
@@ -205,7 +254,7 @@ export function OverviewPage() {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                     <span className="text-2xl font-bold tabular-nums text-muted-foreground">
-                      {historyError ? '—' : '0'}
+                      0
                     </span>
                     <span className="text-xs text-muted-foreground">
                       Total Runs
@@ -215,14 +264,11 @@ export function OverviewPage() {
 
                 <div className="max-w-xs space-y-2 text-center sm:text-left">
                   <p className="text-sm font-semibold text-foreground">
-                    {historyPending
-                      ? 'Awaiting verification history API'
-                      : 'No verification runs yet'}
+                    No verification runs yet
                   </p>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {historyPending
-                      ? 'Once GET /verifications is enabled, verdict distribution across supported, partial, and contradicted runs will appear here.'
-                      : 'Run your first answer verification to populate the verdict breakdown.'}
+                    Run your first answer verification to populate the verdict
+                    breakdown.
                   </p>
                 </div>
               </div>
@@ -261,8 +307,8 @@ export function OverviewPage() {
                 <ul className="space-y-3">
                   {chartData.map((item) => {
                     const pct =
-                      historyItems.length > 0
-                        ? Math.round((item.value / historyItems.length) * 100)
+                      totalRuns > 0
+                        ? Math.round((item.value / totalRuns) * 100)
                         : 0;
                     return (
                       <li
@@ -333,8 +379,8 @@ export function OverviewPage() {
                 <span className="truncate">
                   {defaultDoc
                     ? defaultDoc.title
-                    : docsPending
-                      ? 'Document API pending'
+                    : docsError
+                      ? 'Unable to load documents'
                       : 'No default document loaded'}
                 </span>
               </Link>
@@ -362,20 +408,25 @@ export function OverviewPage() {
                 <Skeleton key={i} className="h-11 w-full rounded-lg" />
               ))}
             </div>
+          ) : historyError ? (
+            <ErrorAlert
+              title="Could not load recent reviews"
+              message={
+                historyError instanceof ApiError
+                  ? historyError.message
+                  : 'Failed to retrieve recent verification reviews.'
+              }
+              statusCode={
+                historyError instanceof ApiError ? historyError.status : null
+              }
+              onRetry={() => void refetchHistory()}
+            />
           ) : historyItems.length === 0 ? (
             <EmptyState
               compact
               icon={History}
-              title={
-                historyPending
-                  ? 'Review history endpoint not connected yet'
-                  : 'No recent reviews yet'
-              }
-              description={
-                historyPending
-                  ? 'Connect GET /verifications on the backend to populate recent verification runs.'
-                  : 'When you verify AI answers, your recent runs will appear here.'
-              }
+              title="No recent reviews yet"
+              description="When you verify AI answers, your recent runs will appear here."
               action={
                 <Button asChild size="sm">
                   <Link to="/verify">Verify an answer</Link>

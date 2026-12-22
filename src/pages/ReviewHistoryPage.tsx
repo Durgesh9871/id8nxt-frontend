@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   Search,
   ChevronDown,
@@ -12,30 +12,163 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/common/EmptyState';
-import { EndpointPendingBanner } from '@/components/common/EndpointPendingBanner';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { OverallVerdictBadge } from '@/components/common/VerdictBadge';
-import { useVerificationHistory } from '@/hooks/useHistory';
+import {
+  ClaimVerdictBadge,
+  OverallVerdictBadge,
+} from '@/components/common/VerdictBadge';
+import {
+  useVerificationDetail,
+  useVerificationHistory,
+} from '@/hooks/useHistory';
 import { useDocuments } from '@/hooks/useDocuments';
 import { ApiError } from '@/types/api';
 import type { OverallVerdict } from '@/types/verification';
-import { formatDateTime, formatScore } from '@/utils/format';
+import { formatDateTime, formatPercent, formatScore } from '@/utils/format';
 
 const PAGE_SIZE = 10;
+const SEARCH_DEBOUNCE_MS = 350;
+
+function ExpandedHistoryRow({ verificationId }: { verificationId: string }) {
+  const {
+    data: detail,
+    isLoading,
+    error,
+    refetch,
+  } = useVerificationDetail(verificationId);
+
+  return (
+    <tr className="bg-[#fafbfa]">
+      <td colSpan={7} className="px-6 py-4 text-xs">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-[11px] text-muted-foreground">
+              Verification ID: {verificationId}
+            </p>
+            {detail && (
+              <span className="text-[11px] text-muted-foreground">
+                {detail.total_claims}{' '}
+                {detail.total_claims === 1 ? 'claim' : 'claims'} • Support score{' '}
+                {formatScore(detail.support_score, 2)}
+              </span>
+            )}
+          </div>
+
+          {isLoading && (
+            <div className="space-y-2.5" role="status" aria-label="Loading verification details">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+              <Skeleton className="h-20 w-full rounded-lg" />
+            </div>
+          )}
+
+          {!isLoading && error && (
+            <ErrorAlert
+              title="Could not load verification details"
+              message={
+                error instanceof ApiError
+                  ? error.message
+                  : 'Failed to retrieve details for this verification run.'
+              }
+              statusCode={error instanceof ApiError ? error.status : null}
+              onRetry={() => void refetch()}
+            />
+          )}
+
+          {!isLoading && !error && detail && (
+            <>
+              <div className="space-y-1.5">
+                <p className="font-semibold text-foreground">
+                  Complete Answer
+                </p>
+                <div className="whitespace-pre-wrap rounded-lg border border-border bg-white px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
+                  {detail.answer_text}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-semibold text-foreground">
+                  Claims ({detail.claims.length})
+                </p>
+
+                {detail.claims.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border bg-white px-3.5 py-3 text-muted-foreground">
+                    No factual claims were extracted for this answer.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {detail.claims.map((claim) => (
+                      <div
+                        key={claim.claim_index}
+                        className="space-y-2 rounded-lg border border-border bg-white px-4 py-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <ClaimVerdictBadge verdict={claim.verdict} />
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-muted-foreground tabular-nums">
+                            <span>
+                              Confidence {formatPercent(claim.confidence)}
+                            </span>
+                            <span>
+                              {claim.evidence.length}{' '}
+                              {claim.evidence.length === 1
+                                ? 'evidence source'
+                                : 'evidence sources'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <p className="text-[13px] font-semibold leading-snug text-foreground">
+                          {claim.claim_text}
+                        </p>
+
+                        {claim.explanation && (
+                          <p className="text-xs leading-relaxed text-foreground/85">
+                            <span className="font-semibold text-foreground">
+                              Explanation:{' '}
+                            </span>
+                            {claim.explanation}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}
 
 export function ReviewHistoryPage() {
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [documentId, setDocumentId] = useState('');
   const [verdict, setVerdict] = useState<OverallVerdict | ''>('');
   const [dateFrom, setDateFrom] = useState('');
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchInput.trim();
+      setDebouncedSearch((prev) => {
+        if (prev !== next) {
+          setPage(1);
+        }
+        return next;
+      });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
   const { data: docsData } = useDocuments();
   const documents = docsData?.items ?? [];
 
   const { data, isLoading, error, refetch } = useVerificationHistory({
-    search: search.trim() || undefined,
+    search: debouncedSearch || undefined,
     document_id: documentId || undefined,
     verdict: verdict || undefined,
     date_from: dateFrom || undefined,
@@ -46,7 +179,7 @@ export function ReviewHistoryPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const isEndpointMissing = error instanceof ApiError && error.isEndpointMissing;
+  const hasFilters = Boolean(searchInput || documentId || verdict || dateFrom);
 
   return (
     <div className="space-y-5">
@@ -59,14 +192,7 @@ export function ReviewHistoryPage() {
         </p>
       </div>
 
-      {isEndpointMissing && (
-        <EndpointPendingBanner
-          endpoint="GET /verifications"
-          description="Past verification history will appear here once the FastAPI history endpoint is connected. No mock history entries are displayed."
-        />
-      )}
-
-      {!isEndpointMissing && error && (
+      {error && (
         <ErrorAlert
           title="Could not load review history"
           message={
@@ -83,15 +209,16 @@ export function ReviewHistoryPage() {
         <CardHeader className="space-y-4 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>
-              Verification Runs ({isEndpointMissing ? '—' : total})
+              Verification Runs ({error ? '—' : total})
             </CardTitle>
-            {(search || documentId || verdict || dateFrom) && (
+            {hasFilters && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  setSearch('');
+                  setSearchInput('');
+                  setDebouncedSearch('');
                   setDocumentId('');
                   setVerdict('');
                   setDateFrom('');
@@ -110,12 +237,9 @@ export function ReviewHistoryPage() {
                 aria-hidden="true"
               />
               <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search answer text or ID…"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search answer text, document title, or ID…"
                 aria-label="Search review history"
                 className="pl-9 text-sm"
               />
@@ -178,14 +302,14 @@ export function ReviewHistoryPage() {
             <EmptyState
               icon={History}
               title={
-                isEndpointMissing
-                  ? 'History API not connected yet'
-                  : 'No verification reviews found'
+                hasFilters
+                  ? 'No matching verification reviews'
+                  : 'No verification reviews yet'
               }
               description={
-                isEndpointMissing
-                  ? 'Once GET /verifications is available, completed verification runs will be searchable and expandable here.'
-                  : 'Try adjusting your filters or run a verification on the Verify Answer page.'
+                hasFilters
+                  ? 'Try adjusting your search or filter criteria.'
+                  : 'Run a verification on the Verify Answer page to see it recorded here.'
               }
             />
           ) : (
@@ -193,7 +317,7 @@ export function ReviewHistoryPage() {
               <table className="w-full min-w-[740px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th className="w-8 pb-3" aria-label="Expand" />
+                    <th className="w-10 pb-3" aria-label="Expand" />
                     <th className="pb-3 pr-4">Time</th>
                     <th className="pb-3 px-3">Document</th>
                     <th className="pb-3 px-3">Answer Preview</th>
@@ -205,20 +329,36 @@ export function ReviewHistoryPage() {
                 <tbody className="divide-y divide-border/70">
                   {items.map((item) => {
                     const isExpanded = expandedId === item.verification_id;
+                    const toggleRow = () =>
+                      setExpandedId(isExpanded ? null : item.verification_id);
+
                     return (
                       <Fragment key={item.verification_id}>
                         <tr
-                          onClick={() =>
-                            setExpandedId(isExpanded ? null : item.verification_id)
-                          }
+                          onClick={toggleRow}
                           className="cursor-pointer transition-colors hover:bg-muted/40"
                         >
-                          <td className="py-3 pr-1 text-muted-foreground">
-                            {isExpanded ? (
-                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                            )}
+                          <td className="py-3 pr-1">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              aria-label={
+                                isExpanded
+                                  ? 'Collapse verification details'
+                                  : 'Expand verification details'
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleRow();
+                              }}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
                           </td>
                           <td className="py-3 pr-4 text-xs text-muted-foreground whitespace-nowrap">
                             {formatDateTime(item.created_at)}
@@ -226,7 +366,7 @@ export function ReviewHistoryPage() {
                           <td className="py-3 px-3">
                             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                               <FileText
-                                className="h-3.5 w-3.5 text-muted-foreground"
+                                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                                 aria-hidden="true"
                               />
                               <span className="truncate max-w-[160px]">
@@ -251,38 +391,9 @@ export function ReviewHistoryPage() {
                           </td>
                         </tr>
                         {isExpanded && (
-                          <tr className="bg-[#fafbfa]">
-                            <td colSpan={7} className="px-6 py-4 text-xs">
-                              <div className="space-y-2">
-                                <p className="font-mono text-[11px] text-muted-foreground">
-                                  Verification ID: {item.verification_id}
-                                </p>
-                                <p className="leading-relaxed text-foreground">
-                                  {item.answer_preview}
-                                </p>
-                                {item.result && item.result.claims.length > 0 && (
-                                  <div className="pt-2 space-y-1.5">
-                                    <p className="font-semibold text-foreground">
-                                      Claims ({item.result.claims.length})
-                                    </p>
-                                    {item.result.claims.map((c) => (
-                                      <div
-                                        key={c.claim_index}
-                                        className="rounded-lg border border-border bg-white px-3 py-2"
-                                      >
-                                        <span className="font-medium text-foreground">
-                                          {c.claim_text}
-                                        </span>
-                                        <span className="ml-2 text-muted-foreground">
-                                          ({c.verdict})
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
+                          <ExpandedHistoryRow
+                            verificationId={item.verification_id}
+                          />
                         )}
                       </Fragment>
                     );
@@ -296,14 +407,14 @@ export function ReviewHistoryPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
             <span>
               Page {page} of {totalPages}
-              {!isEndpointMissing ? ` • ${total} total` : ''}
+              {!error ? ` • ${total} total` : ''}
             </span>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={page <= 1 || isLoading || isEndpointMissing}
+                disabled={page <= 1 || isLoading || Boolean(error)}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="gap-1"
               >
@@ -314,7 +425,7 @@ export function ReviewHistoryPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={page >= totalPages || isLoading || isEndpointMissing}
+                disabled={page >= totalPages || isLoading || Boolean(error)}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 className="gap-1"
               >

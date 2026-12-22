@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { getVerificationById, listVerificationHistory } from '@/api/history';
+import {
+  getVerificationById,
+  getVerificationStats,
+  listVerificationHistory,
+} from '@/api/history';
 import type { HistoryQueryParams } from '@/types/history';
 
 export const HISTORY_QUERY_KEY = ['verifications', 'history'] as const;
+export const VERIFICATION_DETAIL_QUERY_KEY = ['verifications', 'detail'] as const;
+export const VERIFICATION_STATS_QUERY_KEY = ['verifications', 'stats'] as const;
 
-export function useVerificationHistory(params: HistoryQueryParams = {}) {
+export function useVerificationHistory(params: HistoryQueryParams) {
   return useQuery({
     queryKey: [...HISTORY_QUERY_KEY, params] as const,
     queryFn: () => listVerificationHistory(params),
@@ -14,8 +20,17 @@ export function useVerificationHistory(params: HistoryQueryParams = {}) {
 
 export function useVerificationDetail(verificationId: string | null) {
   return useQuery({
-    queryKey: ['verifications', 'detail', verificationId] as const,
+    queryKey: [...VERIFICATION_DETAIL_QUERY_KEY, verificationId] as const,
     queryFn: () => getVerificationById(verificationId!),
     enabled: Boolean(verificationId),
+    staleTime: 60_000,
+  });
+}
+
+export function useVerificationStats() {
+  return useQuery({
+    queryKey: VERIFICATION_STATS_QUERY_KEY,
+    queryFn: getVerificationStats,
+    staleTime: 15_000,
   });
 }
