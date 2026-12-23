@@ -1,10 +1,12 @@
-const rawBaseUrl = (
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:8000/api/v1'
-).replace(/\/+$/, '');
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '');
 
-export const API_BASE_URL = rawBaseUrl.endsWith('/api/v1')
-  ? rawBaseUrl
-  : `${rawBaseUrl}/api/v1`;
+if (!rawBaseUrl) {
+  throw new Error('VITE_API_BASE_URL is not configured.');
+}
+
+export const API_BASE_URL = rawBaseUrl;
 
 export const MAX_ANSWER_LENGTH = 8000;
 export const RECOMMENDED_ANSWER_LENGTH = 4000;
