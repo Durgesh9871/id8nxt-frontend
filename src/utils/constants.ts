@@ -1,6 +1,10 @@
-export const API_BASE_URL = (
-  import.meta.env.BASE_URL || 'http://localhost:8000/api/v1'
+const rawBaseUrl = (
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:8000/api/v1'
 ).replace(/\/+$/, '');
+
+export const API_BASE_URL = rawBaseUrl.endsWith('/api/v1')
+  ? rawBaseUrl
+  : `${rawBaseUrl}/api/v1`;
 
 export const MAX_ANSWER_LENGTH = 8000;
 export const RECOMMENDED_ANSWER_LENGTH = 4000;
