@@ -284,25 +284,12 @@ export function VerifyAnswerPage() {
               aria-labelledby="ask-questions-heading"
               className="mt-5 space-y-2.5 border-t border-border/70 pt-4"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  id="ask-questions-heading"
-                  className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Ask Questions
-                </h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    form.setValue('answer_text', ASK_QUESTIONS.join('\n'), {
-                      shouldValidate: true,
-                    })
-                  }
-                  className="rounded-md px-2 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary-soft"
-                >
-                  Use all
-                </button>
-              </div>
+              <h2
+                id="ask-questions-heading"
+                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+              >
+                Ask Questions
+              </h2>
 
               <div className="space-y-1.5">
                 {ASK_QUESTIONS.map((question) => (
