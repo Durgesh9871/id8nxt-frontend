@@ -38,6 +38,12 @@ import { cn } from '@/utils/cn';
 const EXAMPLE_ANSWER =
   '1. We only share personal information with service providers for business purposes.\n2. We keep personal information for at most 12 months after account closure.';
 
+const ASK_QUESTIONS = [
+  '1. Durgesh worked on mira ai, google , aci , Microsoft',
+  '2. Durgesh worked is an ai engineer',
+  '3. Durgesh worked on frontend sometimes and he is frontend developer as well',
+] as const;
+
 export function VerifyAnswerPage() {
   const { data: docData, isLoading: docsLoading, error: docsError } = useDocuments();
   const documents = docData?.items ?? [];
@@ -273,6 +279,48 @@ export function VerifyAnswerPage() {
                 </Button>
               </div>
             </form>
+
+            <section
+              aria-labelledby="ask-questions-heading"
+              className="mt-5 space-y-2.5 border-t border-border/70 pt-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="ask-questions-heading"
+                  className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Ask Questions
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    form.setValue('answer_text', ASK_QUESTIONS.join('\n'), {
+                      shouldValidate: true,
+                    })
+                  }
+                  className="rounded-md px-2 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary-soft"
+                >
+                  Use all
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {ASK_QUESTIONS.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() =>
+                      form.setValue('answer_text', question, {
+                        shouldValidate: true,
+                      })
+                    }
+                    className="block w-full rounded-lg border border-border bg-[#fafbfa] px-3 py-2 text-left text-xs leading-relaxed text-foreground transition-colors hover:border-primary/40 hover:bg-primary-soft/50"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </section>
           </CardContent>
         </Card>
 
